@@ -74,9 +74,10 @@ Playback controls require a compatible player. If several players were open when
 
 - **Fedora Workstation 45, GNOME 51.1 on Wayland, Python 3.15.2.** Live checks covered keyboard input, both window-switching shortcuts, pointer movement, left click, volume, and the built-in backlight.
 - **Chrome touch emulation.** Checked QR decoding and automatic pairing, all 18 buttons including right click, hold-to-repeat, and the layout at 320 px and 375 px plus landscape.
+- **Chrome on Android over Bluetooth.** A physical phone paired with the Fedora computer and sent input through the published HTTPS panel.
 - **D-Bus test players.** Checked playback commands, selection of the most recently playing player, and what happens when it closes. The Python tests also cover pairing, revocation, and commands rejected while locked.
 
-Physical phone cameras, direct Bluetooth on a physical Android phone, and other desktop environments have yet to be tested.
+Camera-based QR scanning on a physical phone and other desktop environments have yet to be tested.
 
 ```sh
 /usr/bin/python3 -m unittest -v
