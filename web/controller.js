@@ -23,7 +23,7 @@ function showStatus(text, state = "idle") {
 function showPairing(paired) {
   form.hidden = paired;
   controls.hidden = !paired;
-  showStatus(paired ? "Terhubung" : "Perlu pairing", paired ? "ready" : "idle");
+  showStatus(paired ? "Connected" : "Pairing required", paired ? "ready" : "idle");
 }
 
 async function request(path, payload) {
@@ -45,8 +45,8 @@ async function refresh() {
     message.textContent = session.error || "";
   } catch {
     if (form.hidden && controls.hidden) showPairing(false);
-    showStatus("Laptop tidak terjangkau", "error");
-    message.textContent = "Cek koneksi Wi-Fi dan pastikan controller aktif di laptop.";
+    showStatus("Computer unreachable", "error");
+    message.textContent = "Check Wi-Fi and make sure the controller is running on the computer.";
   }
 }
 
@@ -54,7 +54,7 @@ async function pair(payload) {
   const submit = form.querySelector("button");
   if (submit.disabled) return;
   submit.disabled = true;
-  showStatus("Menghubungkan…");
+  showStatus("Connecting…");
   message.textContent = "";
   try {
     const result = await request("/pair", payload);
@@ -70,8 +70,8 @@ async function pair(payload) {
     }
   } catch {
     showPairing(false);
-    showStatus("Laptop tidak terjangkau", "error");
-    message.textContent = "Cek koneksi Wi-Fi dan pastikan controller aktif di laptop.";
+    showStatus("Computer unreachable", "error");
+    message.textContent = "Check Wi-Fi and make sure the controller is running on the computer.";
   } finally {
     submit.disabled = false;
   }
@@ -88,13 +88,13 @@ async function send(payload) {
   try {
     const result = await request("/action", payload);
     if (result.status === 401) showPairing(false);
-    else if (result.status === 423) showStatus("Layar terkunci", "error");
-    else showStatus("Terhubung", "ready");
+    else if (result.status === 423) showStatus("Screen locked", "error");
+    else showStatus("Connected", "ready");
     message.textContent = result.error || "";
     return result.ok;
   } catch {
-    showStatus("Laptop tidak terjangkau", "error");
-    message.textContent = "Cek koneksi Wi-Fi dan pastikan controller aktif di laptop.";
+    showStatus("Computer unreachable", "error");
+    message.textContent = "Check Wi-Fi and make sure the controller is running on the computer.";
     return false;
   } finally {
     busy = false;

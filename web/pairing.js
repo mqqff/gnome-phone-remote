@@ -40,11 +40,11 @@ async function refresh() {
   scan.hidden = !state.qr;
   revoke.hidden = !state.paired;
   inputPanel.hidden = state.input;
-  setupStatus.textContent = state.paired ? "Izin HP tersimpan" : "Menunggu HP";
+  setupStatus.textContent = state.paired ? "Phone paired" : "Waiting for phone";
   setupStatus.dataset.state = state.paired ? "ready" : "idle";
   if (state.qr) {
     if (qr.getAttribute("src") !== state.qr) qr.src = state.qr;
-    expiry.textContent = "Berlaku selama " + Math.floor(state.seconds / 60) + ":" +
+    expiry.textContent = "Expires in " + Math.floor(state.seconds / 60) + ":" +
       String(state.seconds % 60).padStart(2, "0");
     manual.hidden = !state.code;
     manualCode.textContent = state.code || "";
@@ -61,14 +61,14 @@ async function run(path, button) {
   try {
     if (path) await api(path, "POST");
     await refresh();
-    setupMessage.textContent = path === "/input" ? "Izinkan akses di dialog GNOME." : "";
+    setupMessage.textContent = path === "/input" ? "Approve access in the GNOME dialog." : "";
     if (setupStatus.dataset.state === "ready" && inputPanel.hidden) setupMessage.textContent = "";
   } catch (error) {
-    setupStatus.textContent = "Pairing tidak tersedia";
+    setupStatus.textContent = "Pairing unavailable";
     setupStatus.dataset.state = "error";
-    setupMessage.textContent = error.message === "Failed to fetch"
-      ? "Jalankan controller di laptop lalu buka kembali tautan pairing."
-      : error.message;
+    setupMessage.textContent = error.name === "Error" && error.message
+      ? error.message
+      : "Start the controller on the computer and reopen the pairing link.";
   } finally {
     if (button) button.disabled = false;
     busy = false;
@@ -84,6 +84,6 @@ if (key) {
     if (!document.hidden) run();
   }, 1200);
 } else {
-  setupStatus.textContent = "Tautan pairing diperlukan";
-  setupMessage.textContent = "Buka tautan pairing yang ditampilkan di terminal laptop.";
+  setupStatus.textContent = "Pairing link required";
+  setupMessage.textContent = "Open the pairing link shown in the computer's terminal.";
 }

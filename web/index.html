@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#11101b">
-  <title>Remote Control</title>
+  <title>GNOME Phone Remote</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/controller.js"></script>
 </head>
@@ -12,17 +12,17 @@
   <main class="page">
     <header class="header">
       <h1>Remote Control</h1>
-      <p class="connection" id="connection" data-state="idle" role="status">Menyambungkan…</p>
+      <p class="connection" id="connection" data-state="idle" role="status">Connecting…</p>
     </header>
     <p class="message" id="message" role="status"></p>
 
     <form class="panel pairing" id="pairing" hidden>
-      <h2>Hubungkan HP</h2>
-      <label for="code">Kode pairing</label>
-      <p id="code-help">Pindai QR di halaman pairing laptop, atau masukkan kode 8 angka dari halaman itu.</p>
+      <h2>Pair this phone</h2>
+      <label for="code">Pairing code</label>
+      <p id="code-help">Scan the QR code or enter the 8-digit code from the computer's pairing page.</p>
       <input id="code" name="code" inputmode="numeric" autocomplete="off" aria-describedby="code-help"
              maxlength="8" pattern="[0-9]{8}" required>
-      <button class="primary" type="submit">Hubungkan</button>
+      <button class="primary" type="submit">Pair phone</button>
     </form>
 
     <div class="controls" id="controls" hidden>
@@ -30,41 +30,41 @@
         <h2 id="keyboard-title">Keyboard</h2>
         <div class="keyboard-layout">
           <div class="key-column">
-            <button data-action="space">Spasi</button>
+            <button data-action="space">Space</button>
             <button class="primary" data-action="enter">Enter <span aria-hidden="true">↵</span></button>
           </div>
-          <div class="dpad" role="group" aria-label="Tombol panah">
-            <button class="up" data-action="up" data-repeat aria-label="Panah atas">↑</button>
-            <button class="left" data-action="left" data-repeat aria-label="Panah kiri">←</button>
-            <button class="right" data-action="right" data-repeat aria-label="Panah kanan">→</button>
-            <button class="down" data-action="down" data-repeat aria-label="Panah bawah">↓</button>
+          <div class="dpad" role="group" aria-label="Arrow keys">
+            <button class="up" data-action="up" data-repeat aria-label="Up arrow">↑</button>
+            <button class="left" data-action="left" data-repeat aria-label="Left arrow">←</button>
+            <button class="right" data-action="right" data-repeat aria-label="Right arrow">→</button>
+            <button class="down" data-action="down" data-repeat aria-label="Down arrow">↓</button>
           </div>
         </div>
-        <div class="tiles shortcuts" role="group" aria-label="Pintasan desktop">
-          <button data-action="alt-tab">Ganti aplikasi<small>Alt + Tab</small></button>
-          <button data-action="alt-grave">Ganti jendela<small>Alt + &#96;</small></button>
+        <div class="tiles shortcuts" role="group" aria-label="Desktop shortcuts">
+          <button data-action="alt-tab">Switch apps<small>Alt + Tab</small></button>
+          <button data-action="alt-grave">Switch windows<small>Alt + &#96;</small></button>
         </div>
       </section>
 
       <section class="panel audio" aria-labelledby="audio-title">
         <h2 id="audio-title">Audio</h2>
         <div class="tiles three" role="group" aria-label="Volume">
-          <button data-action="volume-down" data-repeat aria-label="Volume turun">Vol −</button>
-          <button data-action="mute" aria-label="Mute atau unmute">Mute</button>
-          <button data-action="volume-up" data-repeat aria-label="Volume naik">Vol +</button>
+          <button data-action="volume-down" data-repeat aria-label="Volume down">Vol −</button>
+          <button data-action="mute" aria-label="Toggle mute">Mute</button>
+          <button data-action="volume-up" data-repeat aria-label="Volume up">Vol +</button>
         </div>
-        <div class="tiles three media" role="group" aria-label="Pemutaran media">
-          <button data-action="previous" aria-label="Media sebelumnya">Prev</button>
-          <button data-action="play-pause" aria-label="Putar atau jeda">Play/Pause</button>
-          <button data-action="next" aria-label="Media berikutnya">Next</button>
+        <div class="tiles three media" role="group" aria-label="Media playback">
+          <button data-action="previous" aria-label="Previous track">Prev</button>
+          <button data-action="play-pause" aria-label="Play or pause">Play/Pause</button>
+          <button data-action="next" aria-label="Next track">Next</button>
         </div>
       </section>
 
       <section class="panel screen" aria-labelledby="screen-title">
-        <h2 id="screen-title">Kecerahan layar</h2>
+        <h2 id="screen-title">Brightness</h2>
         <div class="tiles">
-          <button data-action="brightness-down">Redup</button>
-          <button data-action="brightness-up">Terang</button>
+          <button data-action="brightness-down">Dim</button>
+          <button data-action="brightness-up">Brighten</button>
         </div>
       </section>
 
@@ -72,11 +72,11 @@
         <h2 id="mouse-title">Mouse</h2>
         <div class="trackpad" id="trackpad" tabindex="0" role="group" aria-label="Trackpad"
              aria-describedby="trackpad-help">
-          <span id="trackpad-help">Geser jari untuk menggerakkan kursor</span>
+          <span id="trackpad-help">Swipe to move the pointer</span>
         </div>
-        <div class="tiles" role="group" aria-label="Tombol mouse">
-          <button data-action="click">Klik kiri</button>
-          <button data-action="right-click">Klik kanan</button>
+        <div class="tiles" role="group" aria-label="Mouse buttons">
+          <button data-action="click">Left click</button>
+          <button data-action="right-click">Right click</button>
         </div>
       </section>
     </div>

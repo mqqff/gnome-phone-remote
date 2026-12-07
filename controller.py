@@ -66,11 +66,11 @@ class Pairing:
         with self.lock:
             expected = self.ticket if scanned else self.code
             if not expected or monotonic() >= self.expires or (not scanned and self.attempts <= 0):
-                raise ControlError(429, "Pairing sudah tidak aktif. Buat QR baru di halaman laptop.")
+                raise ControlError(429, "This pairing link or code is no longer active. Generate a new QR code on the computer.")
             if not secrets.compare_digest(expected, credential):
                 if not scanned:
                     self.attempts -= 1
-                raise ControlError(403, "QR atau kode pairing salah.")
+                raise ControlError(403, "Incorrect pairing link or code.")
             token = secrets.token_urlsafe(32)
             digest = hashlib.sha256(token.encode()).hexdigest()
             with NamedTemporaryFile(mode="w", dir=self.file.parent, delete_on_close=False) as temporary:
@@ -140,14 +140,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.check_host():
-            return self.json(403, {"error": "Buka alamat Wi-Fi yang ditampilkan di laptop."})
+            return self.json(403, {"error": "Open the remote using the link from the computer's pairing page."})
         if self.path == "/session":
             with self.server.pairing.lock:
                 return self.json(200, {"paired": self.server.pairing.valid(self.token())})
         if self.path in ASSETS:
             file, content_type = ASSETS[self.path]
             return self.reply(200, (WEB / file).read_bytes(), content_type)
-        return self.json(404, {"error": "Halaman tidak tersedia."})
+        return self.json(404, {"error": "Page not found."})
 
     def read_payload(self):
         sizes = self.headers.get_all("Content-Length", [])
@@ -157,52 +157,52 @@ class Handler(BaseHTTPRequestHandler):
             or len(sizes) != 1 or not sizes[0].isascii() or not sizes[0].isdigit()
             or len(sizes[0]) > 3 or not 0 < int(sizes[0]) <= 256
         ):
-            raise ControlError(400, "Format perintah tidak valid.")
+            raise ControlError(400, "Invalid request format.")
         try:
             payload = json.loads(self.rfile.read(int(sizes[0])))
         except (ValueError, TimeoutError) as error:
-            raise ControlError(400, "Format perintah tidak valid.") from error
+            raise ControlError(400, "Invalid request format.") from error
         if not isinstance(payload, dict):
-            raise ControlError(400, "Format perintah tidak valid.")
+            raise ControlError(400, "Invalid request format.")
         return payload
 
     def pair_phone(self, payload):
         ticket = payload.get("ticket")
         if ticket is not None:
             if not isinstance(ticket, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32}", ticket):
-                raise ControlError(400, "Pindai QR dari halaman laptop.")
+                raise ControlError(400, "Scan the QR code on the computer's pairing page.")
             token = self.server.pairing.accept(ticket, scanned=True)
         else:
             code = payload.get("code")
             if not isinstance(code, str) or not re.fullmatch(r"[0-9]{8}", code):
-                raise ControlError(400, "Masukkan 8 angka dari halaman pairing di laptop.")
+                raise ControlError(400, "Enter the 8-digit code from the computer's pairing page.")
             token = self.server.pairing.accept(code)
         cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000"
         return self.json(200, {"paired": True}, cookie)
 
     def do_POST(self):
         if not self.check_host() or self.headers.get_all("Origin") != [self.server.origin]:
-            return self.json(403, {"error": "Buka alamat Wi-Fi yang ditampilkan di laptop."})
+            return self.json(403, {"error": "Open the remote using the link from the computer's pairing page."})
         try:
             payload = self.read_payload()
             if self.path == "/pair":
                 return self.pair_phone(payload)
             if self.path != "/action":
-                raise ControlError(404, "Perintah tidak tersedia.")
+                raise ControlError(404, "Unknown command.")
             action = payload.get("action")
             if not isinstance(action, str) or action not in ACTIONS:
-                raise ControlError(400, "Perintah tidak tersedia.")
+                raise ControlError(400, "Unknown command.")
             movement = ()
             if action == "pointer-move":
                 movement = (payload.get("dx"), payload.get("dy"))
                 if not all(type(value) in (int, float) and -MAX_POINTER_DELTA <= value <= MAX_POINTER_DELTA
                            for value in movement):
-                    raise ControlError(400, "Gerakan kursor tidak valid.")
+                    raise ControlError(400, "Invalid pointer movement.")
             if not self.server.pairing.lock.acquire(blocking=False):
-                raise ControlError(503, "Laptop sedang memproses perintah. Coba lagi.")
+                raise ControlError(503, "The computer is busy. Try again.")
             try:
                 if not self.server.pairing.valid(self.token()):
-                    raise ControlError(401, "Hubungkan HP kembali dari halaman pairing.")
+                    raise ControlError(401, "Pair your phone again from the computer's pairing page.")
                 self.server.desktop.perform(action, *movement)
             finally:
                 self.server.pairing.lock.release()
@@ -210,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(error.status, {"error": str(error)})
         except (GLib.Error, OSError, subprocess.SubprocessError) as error:
             print(f"Command failed: {error}", file=sys.stderr)
-            return self.json(503, {"error": "Laptop tidak bisa menjalankan perintah ini."})
+            return self.json(503, {"error": "The computer could not run this command."})
         self.reply(HTTPStatus.NO_CONTENT)
 
 
@@ -221,14 +221,14 @@ class PairingHandler(Handler):
 
     def do_GET(self):
         if not self.check_host():
-            return self.json(403, {"error": "Buka halaman pairing dari laptop."})
+            return self.json(403, {"error": "Open the pairing page on the computer."})
         if self.path in PAIRING_ASSETS:
             file, content_type = PAIRING_ASSETS[self.path]
             return self.reply(200, (WEB / file).read_bytes(), content_type)
         if self.path != "/pairing":
-            return self.json(404, {"error": "Halaman tidak tersedia."})
+            return self.json(404, {"error": "Page not found."})
         if not self.authorized():
-            return self.json(401, {"error": "Buka tautan pairing terbaru dari terminal laptop."})
+            return self.json(401, {"error": "Open the latest pairing link from the computer's terminal."})
         pairing = self.server.pairing
         with pairing.lock:
             paired = bool(pairing.digest)
@@ -239,7 +239,7 @@ class PairingHandler(Handler):
             qr = qr_image(self.server.phone_origin + "/#pair=" + ticket) if ticket else None
         except OSError as error:
             print(f"QR generation failed: {error}", file=sys.stderr)
-            return self.json(503, {"error": "QR tidak tersedia. Pastikan qrencode-libs terpasang."})
+            return self.json(503, {"error": "Could not generate the QR code. Check that qrencode-libs is installed."})
         return self.json(200, {
             "paired": paired,
             "qr": qr,
@@ -251,7 +251,7 @@ class PairingHandler(Handler):
     def do_POST(self):
         if (not self.check_host() or self.headers.get_all("Origin") != [self.server.origin]
                 or not self.authorized()):
-            return self.json(403, {"error": "Buka halaman pairing dari laptop."})
+            return self.json(403, {"error": "Open the pairing page on the computer."})
         try:
             self.read_payload()
             if self.path == "/new":
@@ -261,12 +261,12 @@ class PairingHandler(Handler):
             elif self.path == "/input":
                 GLib.idle_add(self.server.enable_input)
             else:
-                return self.json(404, {"error": "Perintah tidak tersedia."})
+                return self.json(404, {"error": "Unknown command."})
         except ControlError as error:
             return self.json(error.status, {"error": str(error)})
         except OSError as error:
             print(f"Pairing update failed: {error}", file=sys.stderr)
-            return self.json(503, {"error": "Izin pairing tidak bisa diperbarui."})
+            return self.json(503, {"error": "Could not update pairing access."})
         return self.reply(HTTPStatus.NO_CONTENT)
 
 
@@ -287,7 +287,7 @@ def wifi_address():
             continue
         for address in interface["addr_info"]:
             return ipaddress.IPv4Interface(f"{address['local']}/{address['prefixlen']}")
-    raise RuntimeError("Connect the laptop to Wi-Fi with an IPv4 address, then try again.")
+    raise RuntimeError("Connect the computer to Wi-Fi with an IPv4 address, then try again.")
 
 
 def main():
@@ -306,7 +306,7 @@ def main():
 
         def enable_input():
             try:
-                print("Approve keyboard and mouse access on the laptop if GNOME prompts you.", flush=True)
+                print("Approve keyboard and mouse access on the computer if GNOME prompts you.", flush=True)
                 desktop.connect_input()
                 print("Keyboard and mouse ready.", flush=True)
             except (GLib.Error, RuntimeError) as error:
@@ -337,7 +337,7 @@ def main():
         ):
             try:
                 pairing.open()
-                print(f"Open the pairing page on this laptop: {setup.link}", flush=True)
+                print(f"Open the pairing page on this computer: {setup.link}", flush=True)
                 print("Commands: pair, revoke, keyboard. Press Ctrl+C to stop.", flush=True)
                 for listener in (server, setup):
                     Thread(target=listener.serve_forever, daemon=True).start()

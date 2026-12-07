@@ -109,7 +109,7 @@ class ControllerTest(unittest.TestCase):
         desktop = Desktop.__new__(Desktop)
         desktop.call = Mock(return_value=(True,))
         desktop.tap_input = Mock()
-        with self.assertRaisesRegex(ControlError, "Buka kunci"):
+        with self.assertRaisesRegex(ControlError, "Unlock the computer"):
             desktop.perform("alt-tab")
         desktop.tap_input.assert_not_called()
         desktop.call.return_value = (False,)
@@ -162,7 +162,7 @@ class ControllerTest(unittest.TestCase):
 
         closed = GLib.Variant("(sss)", (player_b, ":1.7", ""))
         desktop.player_owner_changed(None, None, None, None, None, closed)
-        with self.assertRaisesRegex(ControlError, "sudah ditutup"):
+        with self.assertRaisesRegex(ControlError, "last media player is closed"):
             desktop.media_action("next")
         desktop.call.assert_called_once()
 

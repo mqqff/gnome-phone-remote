@@ -1,40 +1,40 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#11101b">
-  <title>Pairing · Remote Control</title>
+  <title>Pairing · GNOME Phone Remote</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/pairing.js"></script>
 </head>
 <body>
   <main class="page setup">
     <header class="header">
-      <h1>Pairing HP</h1>
-      <p class="connection" id="setup-status" data-state="idle" role="status">Menyiapkan pairing…</p>
+      <h1>Pair your phone</h1>
+      <p class="connection" id="setup-status" data-state="idle" role="status">Loading pairing page…</p>
     </header>
     <p class="message" id="setup-message" role="status"></p>
     <section class="panel setup-card" id="setup-controls" hidden>
       <div class="scan" id="scan" hidden>
-        <h2>Scan dengan kamera HP</h2>
-        <p>Buka tautan yang muncul di kamera. HP dan laptop harus terhubung ke Wi-Fi yang sama.</p>
-        <img id="qr" alt="Kode QR untuk menghubungkan HP" width="252" height="252">
+        <h2>Scan with your phone</h2>
+        <p>Open the link your camera shows. Keep both devices on the same Wi-Fi network.</p>
+        <img id="qr" alt="QR code to pair your phone" width="252" height="252">
         <p id="expiry"></p>
         <details id="manual">
-          <summary>Pakai kode manual</summary>
-          <p>Kode pairing <strong id="manual-code"></strong></p>
+          <summary>Use a code instead</summary>
+          <p>Pairing code <strong id="manual-code"></strong></p>
         </details>
       </div>
       <div class="tiles setup-buttons">
-        <button class="primary" id="new-qr" data-path="/new">Buat QR baru</button>
-        <button id="revoke" data-path="/revoke" hidden>Cabut izin HP</button>
+        <button class="primary" id="new-qr" data-path="/new">New QR code</button>
+        <button id="revoke" data-path="/revoke" hidden>Revoke access</button>
       </div>
     </section>
     <section class="panel input-permission" id="input-panel" hidden>
-      <h2>Izin keyboard dan mouse</h2>
-      <p>Setujui akses di dialog GNOME pada laptop.</p>
-      <button id="enable-input" data-path="/input">Minta izin</button>
+      <h2>Keyboard and mouse access</h2>
+      <p>Approve access in the GNOME dialog on the computer.</p>
+      <button id="enable-input" data-path="/input">Request access</button>
     </section>
   </main>
 </body>

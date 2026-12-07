@@ -32,7 +32,7 @@ BRIGHTNESS = {"brightness-down": -1, "brightness-up": 1}
 POINTER_BUTTONS = {"click": 272, "right-click": 273}
 ACTIONS = KEYS.keys() | VOLUME.keys() | MEDIA.keys() | BRIGHTNESS.keys() | POINTER_BUTTONS.keys() | {"pointer-move"}
 INPUT_DEVICES = 1 | 2
-INPUT_REQUIRED = "Izinkan keyboard dan mouse dari halaman pairing di laptop."
+INPUT_REQUIRED = "Grant keyboard and mouse access from the computer's pairing page."
 
 
 class ControlError(Exception):
@@ -237,31 +237,31 @@ class Desktop:
             if value != output["value"]:
                 self.call(DISPLAY, path, DISPLAY, "SetBacklight", "(usi)", (serial, output["connector"], value))
             return
-        raise ControlError(409, "Layar bawaan laptop sedang tidak aktif.")
+        raise ControlError(409, "The built-in display is inactive.")
 
     def media_action(self, action):
         with self.media_lock:
             target = self.last_player
             if target is None:
-                raise ControlError(409, "Putar lagu atau video di laptop terlebih dahulu.")
+                raise ControlError(409, "Play something on the computer first.")
             if target not in self.players.values():
-                raise ControlError(409, "Pemutar media terakhir sudah ditutup.")
+                raise ControlError(409, "The last media player is closed.")
         try:
             self.call(target, PLAYER_PATH, PLAYER, MEDIA[action])
         except GLib.Error as error:
             if Gio.DBusError.get_remote_error(error) in {
                 DBUS + ".Error.NameHasNoOwner", DBUS + ".Error.ServiceUnknown",
             }:
-                raise ControlError(409, "Pemutar media terakhir sudah ditutup.") from error
+                raise ControlError(409, "The last media player is closed.") from error
             raise
 
     def perform(self, action, *movement):
         try:
             locked, = self.call(SCREENSAVER, "/org/gnome/ScreenSaver", SCREENSAVER, "GetActive")
         except GLib.Error as error:
-            raise ControlError(503, "Status kunci layar tidak dapat diperiksa.") from error
+            raise ControlError(503, "Could not check whether the screen is locked.") from error
         if locked:
-            raise ControlError(423, "Buka kunci layar langsung di laptop.")
+            raise ControlError(423, "Unlock the computer to use the remote.")
         if action in KEYS:
             self.tap_input("NotifyKeyboardKeycode", KEYS[action])
         elif action in POINTER_BUTTONS:
