@@ -18,17 +18,18 @@ const manual = document.querySelector("#manual");
 const manualCode = document.querySelector("#manual-code");
 const revoke = document.querySelector("#revoke");
 const inputPanel = document.querySelector("#input-panel");
-const pairingTitle = document.querySelector("#pairing-title");
-const pairingHelp = document.querySelector("#pairing-help");
-const newCode = document.querySelector("#new-qr");
+const bluetoothApproval = document.querySelector("#bluetooth-approval");
+const bluetoothRequest = document.querySelector("#bluetooth-request");
+const allowBluetooth = document.querySelector("#allow-bluetooth");
+const revokeBluetooth = document.querySelector("#revoke-bluetooth");
 let busy = false;
 
-async function api(path, method = "GET") {
+async function api(path, method = "GET", body = {}) {
   const headers = { Authorization: "Bearer " + key };
   const options = { method, headers, signal: AbortSignal.timeout(4000) };
   if (method === "POST") {
     headers["Content-Type"] = "application/json";
-    options.body = "{}";
+    options.body = JSON.stringify(body);
   }
   const response = await fetch(path, options);
   if (response.status === 204) return {};
@@ -39,25 +40,26 @@ async function api(path, method = "GET") {
 
 async function refresh() {
   const state = await api("/pairing");
-  setupControls.hidden = false;
-  scan.hidden = !state.qr && !(state.bluetooth && state.code);
+  setupControls.hidden = !state.wifi;
+  scan.hidden = !state.qr;
   revoke.hidden = !state.paired;
   inputPanel.hidden = state.input;
-  setupStatus.textContent = state.paired ? "Phone paired" : "Waiting for phone";
-  setupStatus.dataset.state = state.paired ? "ready" : "idle";
-  if (state.bluetooth) {
-    pairingTitle.textContent = "Pair over Bluetooth";
-    pairingHelp.textContent = "Select GNOME RC in Chrome on your phone and enter this pairing code.";
-    newCode.textContent = "New pairing code";
-    qr.hidden = true;
-    manual.querySelector("summary").hidden = true;
-  }
+  const paired = state.paired || state.bluetooth?.paired;
+  setupStatus.textContent = paired ? "Phone paired" : "Waiting for phone";
+  setupStatus.dataset.state = paired ? "ready" : "idle";
+  bluetoothApproval.hidden = !state.bluetooth;
+  const pending = state.bluetooth?.pending;
+  allowBluetooth.hidden = !pending;
+  allowBluetooth.dataset.requestId = pending?.id || "";
+  revokeBluetooth.hidden = !state.bluetooth?.paired;
+  bluetoothRequest.textContent = pending ? pending.name + " wants to connect."
+    : state.bluetooth?.paired ? "A phone is approved for Bluetooth control."
+    : "Select GNOME RC in Chrome on your phone.";
   if (!scan.hidden) {
     if (state.qr && qr.getAttribute("src") !== state.qr) qr.src = state.qr;
     expiry.textContent = "Expires in " + Math.floor(state.seconds / 60) + ":" +
       String(state.seconds % 60).padStart(2, "0");
     manual.hidden = !state.code;
-    if (state.bluetooth) manual.open = true;
     manualCode.textContent = state.code || "";
   } else {
     qr.removeAttribute("src");
@@ -70,7 +72,7 @@ async function run(path, button) {
   busy = true;
   if (button) button.disabled = true;
   try {
-    if (path) await api(path, "POST");
+    if (path) await api(path, "POST", path === "/bluetooth/allow" ? { id: button.dataset.requestId } : {});
     await refresh();
     setupMessage.textContent = path === "/input" ? "Approve access in the GNOME dialog." : "";
     if (setupStatus.dataset.state === "ready" && inputPanel.hidden) setupMessage.textContent = "";

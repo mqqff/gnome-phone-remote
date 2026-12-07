@@ -1,6 +1,6 @@
 # GNOME Phone Remote
 
-Control a computer running GNOME from your phone's browser. Use Wi-Fi and scan a QR code, or connect directly over Bluetooth with Chrome on Android.
+Control a computer running GNOME from your phone's browser. The [online panel](https://mqqff.github.io/gnome-phone-remote/) lets you choose Wi-Fi or Bluetooth.
 
 | Computer pairing page | Phone controller |
 | --- | --- |
@@ -34,21 +34,24 @@ cd gnome-phone-remote
 2. Look for **Pair your phone** in the browser on your computer. If the page does not open, use the link in the terminal.
 3. Scan the QR code with your phone's camera and open the link it shows. The controls appear as soon as pairing succeeds.
 
-Each QR code works once and expires after five minutes. Your phone browser remembers the pairing for that address, so you can bookmark the controller page. Choose **New QR code** to pair another browser or **Revoke access** to disconnect the paired phone. If GNOME ends the input session, choose **Request access**. Press Ctrl+C in the terminal to stop the controller.
+Each QR code works once and expires after five minutes. You can also enter the 6-digit code from the computer. Choose **New QR code** to pair another browser or **Revoke access** to disconnect the paired phone. If GNOME ends the input session, choose **Request access**. Press Ctrl+C in the terminal to stop the controller.
 
 ## Direct Bluetooth
 
-Turn on Bluetooth on both devices and start the controller in Bluetooth mode.
+Turn on Bluetooth on both devices and start the controller with Bluetooth enabled. With Wi-Fi connected, this command starts both modes so you can switch from the phone.
 
 ```sh
 /usr/bin/python3 controller.py --bluetooth
 ```
 
 1. Approve keyboard and mouse access in the GNOME dialog on the computer.
-2. Open the [Bluetooth controller](https://mqqff.github.io/gnome-phone-remote/web/?mode=bluetooth) in Chrome on Android.
-3. Tap **Connect via Bluetooth**, select **GNOME RC**, and confirm the Bluetooth pairing prompt. Then enter the code from the pairing page on the computer.
+2. Open the [online panel](https://mqqff.github.io/gnome-phone-remote/) in Chrome on Android and select **Bluetooth**.
+3. Tap **Connect via Bluetooth**, choose **GNOME RC**, and confirm the Bluetooth pairing prompt if it appears.
+4. On the computer's pairing page, choose **Allow phone**. The controller remembers that phone for future connections.
 
-Chrome loads the panel over HTTPS. The controls travel over encrypted Bluetooth after pairing. Use **New pairing code** or **Revoke access** on the computer to manage the Bluetooth remote. [Chrome Web Bluetooth requirements](https://developer.chrome.com/docs/capabilities/bluetooth)
+Chrome loads the panel over HTTPS. The controls travel over encrypted Bluetooth after pairing. Use **Revoke Bluetooth access** on the computer to remove the approved phone. [Chrome Web Bluetooth requirements](https://developer.chrome.com/docs/capabilities/bluetooth)
+
+Use the **Wi-Fi** and **Bluetooth** buttons at the top of the phone panel to switch. Scan the Wi-Fi QR once when pairing over Wi-Fi. Your browser can reopen the Wi-Fi address after switching to Bluetooth.
 
 ## Controls
 

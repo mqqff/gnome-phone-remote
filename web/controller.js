@@ -6,9 +6,20 @@ const form = document.querySelector("#pairing");
 const code = document.querySelector("#code");
 const connection = document.querySelector("#connection");
 const message = document.querySelector("#message");
+const wifiPanel = document.querySelector("#wifi-panel");
+const wifiMode = document.querySelector("#wifi-mode");
+const bluetoothMode = document.querySelector("#bluetooth-mode");
+const openWifi = document.querySelector("#open-wifi");
 const bluetoothPanel = document.querySelector("#bluetooth-panel");
-const bluetooth = new URLSearchParams(location.search).get("mode") === "bluetooth"
+const bluetoothHelp = document.querySelector("#bluetooth-help");
+const connectBluetooth = document.querySelector("#connect-bluetooth");
+const publicPanel = new URL("https://mqqff.github.io/gnome-phone-remote/web/");
+const mode = new URLSearchParams(location.search).get("mode");
+const hosted = location.origin === publicPanel.origin || mode === "wifi";
+let approvalTimer;
+const bluetooth = mode === "bluetooth"
   ? new BluetoothTransport(() => {
+    clearTimeout(approvalTimer);
     stopInteractions();
     showPairing(false);
     message.textContent = "Reconnect to the computer over Bluetooth.";
@@ -23,18 +34,52 @@ let dy = 0;
 let moveFrame = null;
 let motionRequest = null;
 
+function modeUrl(mode) {
+  const url = new URL(publicPanel);
+  url.searchParams.set("mode", mode);
+  return url;
+}
+
+function rememberWifi(address) {
+  try {
+    const url = new URL(address);
+    if (url.protocol !== "http:" || url.port !== "8765" || url.username || url.password
+        || !/^(?:10\.|127\.|169\.254\.|172\.(?:1[6-9]|2[0-9]|3[01])\.|192\.168\.)[\d.]+$/.test(url.hostname)) return;
+    localStorage.setItem("remote-wifi", url.origin);
+    openWifi.href = url.origin;
+    openWifi.hidden = false;
+    if (bluetooth) wifiMode.href = url.origin;
+  } catch {
+    return;
+  }
+}
+
 function showStatus(text, state = "idle") {
   connection.textContent = text;
   connection.dataset.state = state;
 }
 
 function showPairing(paired) {
-  const needsBluetooth = bluetooth && !bluetooth.connected;
-  bluetoothPanel.hidden = !needsBluetooth;
-  form.hidden = paired || Boolean(needsBluetooth);
+  bluetoothPanel.hidden = !bluetooth || paired;
+  connectBluetooth.hidden = Boolean(bluetooth?.connected);
+  form.hidden = paired || hosted || Boolean(bluetooth);
   controls.hidden = !paired;
-  showStatus(paired ? "Connected" : needsBluetooth ? "Bluetooth disconnected" : "Pairing required",
+  showStatus(paired ? "Connected" : bluetooth ? "Bluetooth disconnected" : "Pairing required",
     paired ? "ready" : "idle");
+}
+
+function showBluetooth(state) {
+  clearTimeout(approvalTimer);
+  showPairing(state.paired);
+  if (state.wifi) rememberWifi(state.wifi);
+  if (state.paired || !bluetooth.connected) return;
+  if (!state.approval) {
+    message.textContent = "Update the controller on the computer to use approval without a code.";
+    return;
+  }
+  showStatus("Waiting for approval");
+  bluetoothHelp.textContent = "Select Allow phone on the computer's pairing page.";
+  approvalTimer = setTimeout(refresh, 1200);
 }
 
 async function request(path, payload) {
@@ -53,8 +98,9 @@ async function request(path, payload) {
 async function refresh() {
   try {
     const session = await request("/session");
-    showPairing(session.paired === true);
     message.textContent = session.error || "";
+    if (bluetooth) showBluetooth(session);
+    else showPairing(session.paired === true);
   } catch {
     if (form.hidden && controls.hidden) showPairing(false);
     showStatus("Computer unreachable", "error");
@@ -99,7 +145,10 @@ async function send(payload) {
   busy = true;
   try {
     const result = await request("/action", payload);
-    if (result.status === 401) showPairing(false);
+    if (result.status === 401) {
+      showPairing(false);
+      if (bluetooth && bluetooth.connected) refresh();
+    }
     else if (result.status === 423) showStatus("Screen locked", "error");
     else showStatus("Connected", "ready");
     message.textContent = result.error || "";
@@ -254,29 +303,49 @@ document.addEventListener("visibilitychange", () => {
   else if (!busy && form.hidden) refresh();
 });
 const ticket = new URLSearchParams(location.hash.slice(1)).get("pair");
+wifiMode.href = hosted || bluetooth ? modeUrl("wifi") : "/";
+const bluetoothLink = modeUrl("bluetooth");
+if (!hosted && !bluetooth) bluetoothLink.hash = new URLSearchParams({ wifi: location.origin }).toString();
+bluetoothMode.href = bluetoothLink;
+(bluetooth ? bluetoothMode : wifiMode).setAttribute("aria-current", "page");
+if (hosted || bluetooth) {
+  rememberWifi(localStorage.getItem("remote-wifi"));
+  const wifi = new URLSearchParams(location.hash.slice(1)).get("wifi");
+  if (wifi) {
+    rememberWifi(wifi);
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+}
 if (bluetooth) {
-  const button = document.querySelector("#connect-bluetooth");
-  document.querySelector("#code-help").textContent = "Enter the pairing code shown on the computer.";
   showPairing(false);
   if (!navigator.bluetooth) {
-    button.disabled = true;
+    connectBluetooth.disabled = true;
     message.textContent = "Open this page over HTTPS in Chrome on Android to use Bluetooth.";
   }
-  button.addEventListener("click", async () => {
-    button.disabled = true;
+  async function connect(device) {
+    connectBluetooth.disabled = true;
     showStatus("Connecting…");
     message.textContent = "";
+    bluetoothHelp.textContent = "Select GNOME RC when Chrome opens the device picker.";
     try {
-      showPairing(await bluetooth.connect());
+      showBluetooth(await bluetooth.connect(device));
     } catch (error) {
       showPairing(false);
       if (error.name !== "NotFoundError") {
         message.textContent = "Check that the Bluetooth controller is running and approve pairing on both devices.";
       }
     } finally {
-      button.disabled = false;
+      connectBluetooth.disabled = false;
     }
-  });
+  }
+  connectBluetooth.addEventListener("click", () => connect());
+  navigator.bluetooth?.getDevices?.().then((devices) => {
+    const remembered = devices.find((device) => device.id === localStorage.getItem("remote-bluetooth-device"));
+    if (remembered && !connectBluetooth.disabled) connect(remembered);
+  }).catch(() => {});
+} else if (hosted) {
+  wifiPanel.hidden = false;
+  showStatus("Wi-Fi");
 } else if (ticket) {
   history.replaceState(null, "", location.pathname + location.search);
   pair({ ticket });

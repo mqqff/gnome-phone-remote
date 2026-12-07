@@ -17,8 +17,8 @@
     <p class="message" id="setup-message" role="status"></p>
     <section class="panel setup-card" id="setup-controls" hidden>
       <div class="scan" id="scan" hidden>
-        <h2 id="pairing-title">Scan with your phone</h2>
-        <p id="pairing-help">Open the link your camera shows. Keep both devices on the same Wi-Fi network.</p>
+        <h2>Pair over Wi-Fi</h2>
+        <p>Scan this QR code with your phone and open the link.</p>
         <img id="qr" alt="QR code to pair your phone" width="252" height="252">
         <p id="expiry"></p>
         <details id="manual">
@@ -30,6 +30,12 @@
         <button class="primary" id="new-qr" data-path="/new">New QR code</button>
         <button id="revoke" data-path="/revoke" hidden>Revoke access</button>
       </div>
+    </section>
+    <section class="panel pairing bluetooth-approval" id="bluetooth-approval" hidden>
+      <h2>Pair over Bluetooth</h2>
+      <p id="bluetooth-request">Select GNOME RC in Chrome on your phone.</p>
+      <button class="primary" id="allow-bluetooth" data-path="/bluetooth/allow" hidden>Allow phone</button>
+      <button id="revoke-bluetooth" data-path="/bluetooth/revoke" hidden>Revoke Bluetooth access</button>
     </section>
     <section class="panel input-permission" id="input-panel" hidden>
       <h2>Keyboard and mouse access</h2>

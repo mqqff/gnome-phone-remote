@@ -16,7 +16,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from threading import Lock, Thread
+from threading import RLock, Thread
 from time import monotonic
 
 from gi.repository import GLib
@@ -51,11 +51,11 @@ class Pairing:
         self.ticket = None
         self.expires = 0
         self.attempts = 0
-        self.lock = Lock()
+        self.lock = RLock()
 
     def open(self):
         with self.lock:
-            self.code = f"{secrets.randbelow(100_000_000):08d}"
+            self.code = f"{secrets.randbelow(1_000_000):06d}"
             self.ticket = secrets.token_urlsafe(24)
             self.expires = monotonic() + PAIRING_TTL
             self.attempts = 5
@@ -65,7 +65,7 @@ class Pairing:
         digest = hashlib.sha256(token.encode()).hexdigest()
         return bool(self.digest) and secrets.compare_digest(self.digest, digest)
 
-    def accept(self, credential, *, scanned=False, identity=None):
+    def accept(self, credential, *, scanned=False):
         with self.lock:
             expected = self.ticket if scanned else self.code
             if not expected or monotonic() >= self.expires or (not scanned and self.attempts <= 0):
@@ -74,7 +74,12 @@ class Pairing:
                 if not scanned:
                     self.attempts -= 1
                 raise ControlError(403, "Incorrect pairing link or code.")
-            token = identity if identity is not None else secrets.token_urlsafe(32)
+            token = secrets.token_urlsafe(32)
+            self.remember(token)
+            return token
+
+    def remember(self, token):
+        with self.lock:
             digest = hashlib.sha256(token.encode()).hexdigest()
             with NamedTemporaryFile(mode="w", dir=self.file.parent, delete_on_close=False) as temporary:
                 temporary.write(digest + "\n")
@@ -83,7 +88,6 @@ class Pairing:
             self.digest = digest
             self.code = None
             self.ticket = None
-            return token
 
     def revoke(self):
         with self.lock:
@@ -178,8 +182,8 @@ class Handler(BaseHTTPRequestHandler):
             token = self.server.pairing.accept(ticket, scanned=True)
         else:
             code = payload.get("code")
-            if not isinstance(code, str) or not re.fullmatch(r"[0-9]{8}", code):
-                raise ControlError(400, "Enter the 8-digit code from the computer's pairing page.")
+            if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+                raise ControlError(400, "Enter the 6-digit code from the computer's pairing page.")
             token = self.server.pairing.accept(code)
         cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000"
         return self.json(200, {"paired": True}, cookie)
@@ -250,7 +254,8 @@ class PairingHandler(Handler):
             "code": code,
             "seconds": seconds,
             "input": bool(self.server.desktop.session),
-            "bluetooth": self.server.phone_origin is None,
+            "wifi": self.server.phone_origin is not None,
+            "bluetooth": self.server.bluetooth.pairing_status() if self.server.bluetooth else None,
         })
 
     def do_POST(self):
@@ -258,11 +263,15 @@ class PairingHandler(Handler):
                 or not self.authorized()):
             return self.json(403, {"error": "Open the pairing page on the computer."})
         try:
-            self.read_payload()
-            if self.path == "/new":
+            payload = self.read_payload()
+            if self.path == "/new" and self.server.phone_origin:
                 self.server.pairing.open()
-            elif self.path == "/revoke":
+            elif self.path == "/revoke" and self.server.phone_origin:
                 self.server.pairing.revoke()
+            elif self.path == "/bluetooth/allow" and self.server.bluetooth:
+                self.server.bluetooth.approve(payload.get("id"))
+            elif self.path == "/bluetooth/revoke" and self.server.bluetooth:
+                self.server.bluetooth.revoke()
             elif self.path == "/input":
                 GLib.idle_add(self.server.enable_input)
             else:
@@ -280,6 +289,7 @@ class PairingServer(Server):
         self.admin_key = secrets.token_urlsafe(24)
         self.phone_origin = phone_origin
         self.enable_input = enable_input
+        self.bluetooth = None
         super().__init__("127.0.0.1", 0, ipaddress.ip_network("127.0.0.1/32"),
                          pairing, desktop, PairingHandler)
         self.link = self.origin + "/#setup=" + self.admin_key
@@ -292,15 +302,17 @@ def wifi_address():
             continue
         for address in interface["addr_info"]:
             return ipaddress.IPv4Interface(f"{address['local']}/{address['prefixlen']}")
-    raise RuntimeError("Connect the computer to Wi-Fi with an IPv4 address, then try again.")
+    return None
 
 
 def main():
     parser = ArgumentParser(description="Run GNOME Phone Remote on Wi-Fi or direct Bluetooth.")
-    parser.add_argument("--bluetooth", action="store_true", help="advertise a Bluetooth remote for Chrome on Android")
+    parser.add_argument("--bluetooth", action="store_true", help="enable Bluetooth alongside Wi-Fi when available")
     args = parser.parse_args()
     os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
-    address = None if args.bluetooth else wifi_address()
+    address = wifi_address()
+    if not address and not args.bluetooth:
+        raise RuntimeError("Connect the computer to Wi-Fi with an IPv4 address, then try again.")
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "remote-control"
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (state / "instance.lock").open("a") as instance:
@@ -308,9 +320,9 @@ def main():
             fcntl.flock(instance, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise RuntimeError("Remote Control is already running.") from error
-        pairing = Pairing(state / ("bluetooth-pairing.sha256" if args.bluetooth else "pairing.sha256"))
+        pairing = Pairing(state / "pairing.sha256")
         desktop = Desktop()
-        bluetooth = BluetoothRemote(pairing, desktop) if args.bluetooth else None
+        bluetooth = None
         loop = GLib.MainLoop()
 
         def enable_input():
@@ -327,9 +339,9 @@ def main():
         def terminal():
             for line in sys.stdin:
                 command = line.strip().lower()
-                if command == "pair":
+                if command == "pair" and address:
                     show_code()
-                elif command == "revoke":
+                elif command == "revoke" and address:
                     try:
                         pairing.revoke()
                         print("Browser access revoked. Type pair to connect a phone.", flush=True)
@@ -345,10 +357,21 @@ def main():
             PairingServer(pairing, desktop, server.origin if server else None, enable_input) as setup,
         ):
             try:
-                if bluetooth:
-                    bluetooth.start()
-                    print("Bluetooth device GNOME RC is ready to connect.", flush=True)
-                pairing.open()
+                if args.bluetooth:
+                    try:
+                        bluetooth = BluetoothRemote(
+                            Pairing(state / "bluetooth-pairing.sha256"), desktop, address.ip if address else None,
+                        )
+                        bluetooth.start()
+                    except (GLib.Error, RuntimeError) as error:
+                        if not server:
+                            raise
+                        print(f"Bluetooth unavailable: {error}", file=sys.stderr)
+                    else:
+                        setup.bluetooth = bluetooth
+                        print("Bluetooth device GNOME RC is ready to connect.", flush=True)
+                if server:
+                    pairing.open()
                 print(f"Open the pairing page on this computer: {setup.link}", flush=True)
                 print("Commands: pair, revoke, keyboard. Press Ctrl+C to stop.", flush=True)
                 listeners = (server, setup) if server else (setup,)

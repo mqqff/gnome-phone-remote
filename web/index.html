@@ -12,22 +12,33 @@
 <body>
   <main class="page">
     <header class="header">
-      <h1>Remote Control</h1>
+      <h1>GNOME Phone Remote</h1>
       <p class="connection" id="connection" data-state="idle" role="status">Connecting…</p>
     </header>
+    <nav class="connection-modes" aria-label="Connection mode">
+      <a id="wifi-mode">Wi-Fi</a>
+      <a id="bluetooth-mode">Bluetooth</a>
+    </nav>
     <p class="message" id="message" role="status"></p>
 
+    <section class="panel pairing" id="wifi-panel" hidden>
+      <h2>Wi-Fi remote</h2>
+      <p>Keep your phone and computer on the same Wi-Fi network. For a new computer, scan its QR code.</p>
+      <a class="primary mode-action" id="open-wifi" hidden>Open Wi-Fi remote</a>
+    </section>
+
     <section class="panel pairing" id="bluetooth-panel" hidden>
-      <h2>Bluetooth</h2>
+      <h2>Bluetooth remote</h2>
+      <p id="bluetooth-help">Select GNOME RC when Chrome opens the device picker.</p>
       <button class="primary" id="connect-bluetooth" type="button">Connect via Bluetooth</button>
     </section>
 
     <form class="panel pairing" id="pairing" hidden>
       <h2>Pair this phone</h2>
       <label for="code">Pairing code</label>
-      <p id="code-help">Scan the QR code or enter the 8-digit code from the computer's pairing page.</p>
+      <p id="code-help">Scan the QR code or enter the 6-digit code from the computer's pairing page.</p>
       <input id="code" name="code" inputmode="numeric" autocomplete="off" aria-describedby="code-help"
-             maxlength="8" pattern="[0-9]{8}" required>
+             maxlength="6" pattern="[0-9]{6}" required>
       <button class="primary" type="submit">Pair phone</button>
     </form>
 

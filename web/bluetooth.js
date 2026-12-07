@@ -14,8 +14,8 @@ class BluetoothTransport {
     return Boolean(this.command && this.device?.gatt.connected);
   }
 
-  async connect() {
-    const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE_UUID] }] });
+  async connect(device) {
+    device ||= await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE_UUID] }] });
     this.device = device;
     device.addEventListener("gattserverdisconnected", () => {
       if (this.device !== device) return;
@@ -26,7 +26,9 @@ class BluetoothTransport {
       const connection = await device.gatt.connect();
       const service = await connection.getPrimaryService(SERVICE_UUID);
       this.command = await service.getCharacteristic(COMMAND_UUID);
-      return (await this.state()).paired;
+      const state = await this.state();
+      if (device.id) localStorage.setItem("remote-bluetooth-device", device.id);
+      return state;
     } catch (error) {
       device.gatt.disconnect();
       this.command = null;
@@ -37,15 +39,18 @@ class BluetoothTransport {
   async state() {
     if (!this.connected) return { paired: false, status: 401 };
     const value = await this.command.readValue();
-    return { paired: value.getUint8(0) === 1, status: value.getUint16(1, true) };
+    const approval = value.byteLength >= 7;
+    const ip = approval ? [3, 4, 5, 6].map((offset) => value.getUint8(offset)).join(".") : "";
+    return {
+      paired: value.getUint8(0) === 1, status: value.getUint16(1, true), approval,
+      wifi: ip && ip !== "0.0.0.0" ? "http://" + ip + ":8765" : "",
+    };
   }
 
   async request(path, payload) {
     if (path === "/session") return { ok: true, ...(await this.state()) };
     let bytes;
-    if (path === "/pair") {
-      bytes = new Uint8Array([0, ...new TextEncoder().encode(payload.code)]);
-    } else if (payload.action === "pointer-move") {
+    if (payload.action === "pointer-move") {
       bytes = new Uint8Array(5);
       bytes[0] = 2;
       const movement = new DataView(bytes.buffer);
@@ -60,11 +65,9 @@ class BluetoothTransport {
     } catch {
       const { status } = await this.state().catch(() => ({ status: 503 }));
       const errors = {
-        401: "Pair your phone again from the computer's pairing page.",
-        403: "The pairing code is incorrect.",
+        401: "Allow this phone on the computer.",
         409: "The selected player or display is unavailable.",
         423: "Unlock the computer to use the remote.",
-        429: "Generate a new pairing code on the computer.",
       };
       return { ok: false, status, error: errors[status] || "The computer could not run this Bluetooth command." };
     }

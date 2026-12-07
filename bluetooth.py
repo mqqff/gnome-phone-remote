@@ -1,7 +1,8 @@
-import re
+import secrets
 import struct
 import subprocess
 import sys
+from time import monotonic
 
 from gi.repository import Gio, GLib
 
@@ -53,13 +54,15 @@ INTROSPECTION = """
 
 
 class BluetoothRemote:
-    def __init__(self, pairing, desktop):
+    def __init__(self, pairing, desktop, wifi_ip=None):
         self.pairing = pairing
         self.desktop = desktop
         self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
         self.objects = []
         self.active = []
         self.last_error = None
+        self.pending = None
+        self.wifi_address = wifi_ip.packed if wifi_ip else bytes(4)
         self.properties = {
             SERVICE: {GATT_SERVICE: {
                 "UUID": GLib.Variant("s", SERVICE_UUID), "Primary": GLib.Variant("b", True),
@@ -141,22 +144,47 @@ class BluetoothRemote:
         path = options.get("device", "")
         if not path.startswith(self.adapter + "/dev_") or options.get("link", "LE") != "LE":
             raise ControlError(403, "Bluetooth device required.")
-        bonded, = self.bus.call_sync(
-            self.owner, path, "org.freedesktop.DBus.Properties", "Get",
-            GLib.Variant("(ss)", (BLUEZ + ".Device1", "Bonded")),
+        device, = self.bus.call_sync(
+            self.owner, path, "org.freedesktop.DBus.Properties", "GetAll",
+            GLib.Variant("(s)", (BLUEZ + ".Device1",)),
             None, Gio.DBusCallFlags.NONE, 1000, None,
         ).unpack()
-        if not bonded:
+        if not device.get("Bonded"):
             raise ControlError(403, "Approve Bluetooth pairing on both devices.")
-        return path
+        return path, device.get("Alias") or "Phone"
+
+    def pairing_status(self):
+        with self.pairing.lock:
+            request = self.pending
+            pending = {"id": request[0], "name": request[2]} if request and request[3] > monotonic() else None
+            return {"paired": bool(self.pairing.digest), "pending": pending}
+
+    def approve(self, request_id):
+        with self.pairing.lock:
+            request = self.pending
+            if not request or request[0] != request_id or request[3] <= monotonic():
+                raise ControlError(409, "This request expired. Reconnect the phone and try again.")
+            self.pairing.remember(request[1])
+            self.pending = None
+
+    def revoke(self):
+        with self.pairing.lock:
+            self.pairing.revoke()
+            self.pending = None
+
+    def read(self, device, name):
+        with self.pairing.lock:
+            paired = self.pairing.valid(device)
+            now = monotonic()
+            if not paired and (not self.pending or self.pending[3] <= now):
+                self.pending = (secrets.token_urlsafe(12), device, name, now + 90)
+        status = self.last_error[1] if self.last_error and self.last_error[0] == device else 0
+        return struct.pack("<BH", paired, status) + (self.wifi_address if paired else bytes(4))
 
     def write(self, device, packet):
-        if packet[:1] == b"\x00" and re.fullmatch(rb"[0-9]{8}", packet[1:]):
-            self.pairing.accept(packet[1:].decode(), identity=device)
-            return
         with self.pairing.lock:
             if not self.pairing.valid(device):
-                raise ControlError(401, "Pair your phone using the code on the computer.")
+                raise ControlError(401, "Allow this phone on the computer.")
             if packet[:1] == b"\x02" and len(packet) == 5:
                 movement = struct.unpack("<hh", packet[1:])
                 if all(-MAX_POINTER_DELTA <= value <= MAX_POINTER_DELTA for value in movement):
@@ -186,12 +214,9 @@ class BluetoothRemote:
             return
         device = None
         try:
-            device = self.bonded_device(options)
+            device, name = self.bonded_device(options)
             if method == "ReadValue":
-                with self.pairing.lock:
-                    paired = self.pairing.valid(device)
-                status = self.last_error[1] if self.last_error and self.last_error[0] == device else 0
-                invocation.return_value(GLib.Variant("(ay)", (struct.pack("<BH", paired, status),)))
+                invocation.return_value(GLib.Variant("(ay)", (self.read(device, name),)))
             else:
                 self.last_error = None
                 self.write(device, bytes(payload[0]))

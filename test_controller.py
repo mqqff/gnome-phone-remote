@@ -21,12 +21,22 @@ class ControllerTest(unittest.TestCase):
             remote = BluetoothRemote.__new__(BluetoothRemote)
             remote.pairing = Pairing(Path(directory) / "bluetooth-pairing.sha256")
             remote.desktop = Mock()
+            remote.pending = None
+            remote.last_error = None
+            remote.wifi_address = ipaddress.IPv4Address("192.168.1.20").packed
             phone = "/org/bluez/hci0/dev_00_01_02_03_04_05"
             other = "/org/bluez/hci0/dev_00_01_02_03_04_06"
-            with self.assertRaisesRegex(ControlError, "Pair your phone"):
+            with self.assertRaisesRegex(ControlError, "Allow this phone"):
                 remote.write(phone, b"\x01up")
-            code = remote.pairing.open()
-            remote.write(phone, b"\x00" + code.encode())
+            self.assertEqual(remote.read(phone, "My phone"), bytes(7))
+            pending = remote.pairing_status()["pending"]
+            self.assertEqual(pending["name"], "My phone")
+            remote.read(other, "Another phone")
+            self.assertEqual(remote.pairing_status()["pending"], pending)
+            with self.assertRaises(ControlError):
+                remote.approve("wrong request")
+            remote.approve(pending["id"])
+            self.assertEqual(remote.read(phone, "My phone"), b"\x01\x00\x00" + remote.wifi_address)
             with self.assertRaises(ControlError):
                 remote.write(other, b"\x01up")
             with self.assertRaises(ControlError):
@@ -38,7 +48,7 @@ class ControllerTest(unittest.TestCase):
             remote.desktop.perform.assert_called_once_with("right-click")
             remote.write(phone, b"\x02" + struct.pack("<hh", 15, -24))
             remote.desktop.perform.assert_called_with("pointer-move", 15, -24)
-            remote.pairing.revoke()
+            remote.revoke()
             with self.assertRaises(ControlError):
                 remote.write(phone, b"\x01up")
 
@@ -79,7 +89,9 @@ class ControllerTest(unittest.TestCase):
                     self.assertEqual(request("/action", {"action": "up"})[0], 401)
                     self.assertEqual(request("/pair", {"code": code}, Origin="http://other.local")[0], 403)
                     self.assertEqual(request("/pair", {"code": "not a code"})[0], 400)
-                    wrong = "00000000" if code != "00000000" else "99999999"
+                    self.assertEqual(len(code), 6)
+                    self.assertEqual(request("/pair", {"code": "12345678"})[0], 400)
+                    wrong = "000000" if code != "000000" else "999999"
                     for _ in range(5):
                         self.assertEqual(request("/pair", {"code": wrong})[0], 403)
                     self.assertEqual(request("/pair", {"code": code})[0], 429)
@@ -113,6 +125,11 @@ class ControllerTest(unittest.TestCase):
                     self.assertEqual(request("/pairing", listener=setup)[0], 401)
                     self.assertEqual(request("/pairing")[0], 404)
                     admin = {"Authorization": "Bearer " + setup.admin_key}
+                    setup.bluetooth = Mock()
+                    setup.bluetooth.pairing_status.return_value = {"paired": False, "pending": None}
+                    self.assertEqual(request("/bluetooth/allow", {"id": "test"}, listener=setup)[0], 403)
+                    self.assertEqual(request("/bluetooth/allow", {"id": "test"}, listener=setup, **admin)[0], 204)
+                    setup.bluetooth.approve.assert_called_once_with("test")
                     self.assertEqual(request("/new", {}, listener=setup, Origin=server.origin, **admin)[0], 403)
                     self.assertEqual(request("/new", {}, listener=setup, **admin)[0], 204)
                     ticket = pairing.ticket

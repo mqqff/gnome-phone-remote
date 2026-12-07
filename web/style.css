@@ -62,6 +62,33 @@ h2 { font-size: 1rem; font-weight: 650; }
 .connection[data-state="ready"] { color: var(--ready); }
 .connection[data-state="error"] { color: var(--notice); }
 
+.connection-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.connection-modes a, .mode-action {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 9px;
+  color: var(--subtle);
+  text-decoration: none;
+  font-weight: 650;
+}
+.connection-modes a[aria-current="page"] {
+  background: var(--key-interactive);
+  color: var(--text);
+}
+.mode-action.primary { background: var(--primary); color: var(--on-primary); }
+a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
 .message {
   color: var(--notice);
   font-size: .875rem;
@@ -196,6 +223,8 @@ button:disabled { opacity: .65; cursor: wait; }
 .scan:not([hidden]) + .setup-buttons { margin-top: 16px; }
 .input-permission { margin-top: 10px; padding: 14px 20px; }
 .input-permission button { margin-top: 8px; padding-inline: 12px; }
+.bluetooth-approval { margin-top: 10px; }
+.bluetooth-approval button { margin-top: 6px; }
 
 [hidden] { display: none !important; }
 
