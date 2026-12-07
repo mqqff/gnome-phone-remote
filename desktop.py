@@ -31,6 +31,7 @@ MEDIA = {"play-pause": "PlayPause", "next": "Next", "previous": "Previous"}
 BRIGHTNESS = {"brightness-down": -1, "brightness-up": 1}
 POINTER_BUTTONS = {"click": 272, "right-click": 273}
 ACTIONS = KEYS.keys() | VOLUME.keys() | MEDIA.keys() | BRIGHTNESS.keys() | POINTER_BUTTONS.keys() | {"pointer-move"}
+MAX_POINTER_DELTA = 240
 INPUT_DEVICES = 1 | 2
 INPUT_REQUIRED = "Grant keyboard and mouse access from the computer's pairing page."
 

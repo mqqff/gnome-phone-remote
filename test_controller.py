@@ -1,5 +1,6 @@
 import ipaddress
 import json
+import struct
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
@@ -9,11 +10,38 @@ from unittest.mock import Mock
 
 from gi.repository import GLib
 
+from bluetooth import BluetoothRemote
 from controller import Pairing, PairingServer, Server
 from desktop import ControlError, Desktop, KEYS, PLAYER
 
 
 class ControllerTest(unittest.TestCase):
+    def test_bluetooth_commands_require_pairing_and_valid_packets(self):
+        with TemporaryDirectory() as directory:
+            remote = BluetoothRemote.__new__(BluetoothRemote)
+            remote.pairing = Pairing(Path(directory) / "bluetooth-pairing.sha256")
+            remote.desktop = Mock()
+            phone = "/org/bluez/hci0/dev_00_01_02_03_04_05"
+            other = "/org/bluez/hci0/dev_00_01_02_03_04_06"
+            with self.assertRaisesRegex(ControlError, "Pair your phone"):
+                remote.write(phone, b"\x01up")
+            code = remote.pairing.open()
+            remote.write(phone, b"\x00" + code.encode())
+            with self.assertRaises(ControlError):
+                remote.write(other, b"\x01up")
+            with self.assertRaises(ControlError):
+                remote.write(phone, b"\x02" + struct.pack("<hh", 241, 0))
+            with self.assertRaises(ControlError):
+                remote.write(phone, b"\x01pointer-move")
+            remote.desktop.perform.assert_not_called()
+            remote.write(phone, b"\x01right-click")
+            remote.desktop.perform.assert_called_once_with("right-click")
+            remote.write(phone, b"\x02" + struct.pack("<hh", 15, -24))
+            remote.desktop.perform.assert_called_with("pointer-move", 15, -24)
+            remote.pairing.revoke()
+            with self.assertRaises(ControlError):
+                remote.write(phone, b"\x01up")
+
     def test_pairing_and_actions(self):
         with TemporaryDirectory() as directory:
             file = Path(directory) / "pairing.sha256"

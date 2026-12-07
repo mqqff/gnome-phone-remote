@@ -1,6 +1,6 @@
 # GNOME Phone Remote
 
-Control a computer running GNOME from your phone over Wi-Fi. Start the controller on the computer and scan its QR code to open the controls in your phone's browser.
+Control a computer running GNOME from your phone's browser. Use Wi-Fi and scan a QR code, or connect directly over Bluetooth with Chrome on Android.
 
 | Computer pairing page | Phone controller |
 | --- | --- |
@@ -10,7 +10,8 @@ Control a computer running GNOME from your phone over Wi-Fi. Start the controlle
 
 - A computer running GNOME on Wayland.
 - Python 3.12 or later with PyGObject, the GNOME desktop portal, WirePlumber (`wpctl`), `libqrencode`, and the `ip` command.
-- A phone with a QR-capable camera and a browser. Connect both devices to the same IPv4 Wi-Fi network.
+- For Wi-Fi, a phone with a QR-capable camera and a browser on the same IPv4 Wi-Fi network.
+- For Bluetooth, BlueZ and a Bluetooth Low Energy adapter that supports advertising on the computer, plus Chrome on Android.
 
 Install the Fedora packages if they are missing.
 
@@ -19,7 +20,7 @@ sudo dnf install git python3 python3-gobject-base xdg-desktop-portal-gnome \
   wireplumber qrencode-libs iproute
 ```
 
-## Run and pair
+## Wi-Fi
 
 Open a terminal in your GNOME desktop session and run the controller as your regular user.
 
@@ -34,6 +35,20 @@ cd gnome-phone-remote
 3. Scan the QR code with your phone's camera and open the link it shows. The controls appear as soon as pairing succeeds.
 
 Each QR code works once and expires after five minutes. Your phone browser remembers the pairing for that address, so you can bookmark the controller page. Choose **New QR code** to pair another browser or **Revoke access** to disconnect the paired phone. If GNOME ends the input session, choose **Request access**. Press Ctrl+C in the terminal to stop the controller.
+
+## Direct Bluetooth
+
+Turn on Bluetooth on both devices and start the controller in Bluetooth mode.
+
+```sh
+/usr/bin/python3 controller.py --bluetooth
+```
+
+1. Approve keyboard and mouse access in the GNOME dialog on the computer.
+2. Open the [Bluetooth controller](https://mqqff.github.io/gnome-phone-remote/web/?mode=bluetooth) in Chrome on Android.
+3. Tap **Connect via Bluetooth**, select **GNOME RC**, and confirm the Bluetooth pairing prompt. Then enter the code from the pairing page on the computer.
+
+Chrome loads the panel over HTTPS. The controls travel over encrypted Bluetooth after pairing. Use **New pairing code** or **Revoke access** on the computer to manage the Bluetooth remote. [Chrome Web Bluetooth requirements](https://developer.chrome.com/docs/capabilities/bluetooth)
 
 ## Controls
 
@@ -50,7 +65,7 @@ Playback controls require a compatible player. If several players were open when
 
 ## Network and session limits
 
-- The phone connects over plain HTTP on TCP port `8765`. Use trusted Wi-Fi and keep the port off the internet. If the phone cannot reach the computer, check its firewall and whether Wi-Fi client isolation is enabled.
+- Wi-Fi mode uses plain HTTP on TCP port `8765`. Use trusted Wi-Fi and keep the port off the internet. If the phone cannot reach the computer, check its firewall and whether Wi-Fi client isolation is enabled.
 - The pairing page runs only on the computer. One phone browser can have access at a time.
 - The computer must be unlocked to accept commands. Use the computer display to see the result of each action.
 - Keyboard shortcuts and brightness control depend on GNOME. Touch gestures are limited to moving the pointer and tapping the mouse buttons.
@@ -61,7 +76,7 @@ Playback controls require a compatible player. If several players were open when
 - **Chrome touch emulation.** Checked QR decoding and automatic pairing, all 18 buttons including right click, hold-to-repeat, and the layout at 320 px and 375 px plus landscape.
 - **D-Bus test players.** Checked playback commands, selection of the most recently playing player, and what happens when it closes. The Python tests also cover pairing, revocation, and commands rejected while locked.
 
-Physical phone cameras and other desktop environments have yet to be tested.
+Physical phone cameras, direct Bluetooth on a physical Android phone, and other desktop environments have yet to be tested.
 
 ```sh
 /usr/bin/python3 -m unittest -v

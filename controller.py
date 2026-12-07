@@ -9,6 +9,8 @@ import secrets
 import subprocess
 import sys
 import webbrowser
+from argparse import ArgumentParser
+from contextlib import nullcontext
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,7 +21,8 @@ from time import monotonic
 
 from gi.repository import GLib
 
-from desktop import ACTIONS, ControlError, Desktop
+from bluetooth import BluetoothRemote
+from desktop import ACTIONS, MAX_POINTER_DELTA, ControlError, Desktop
 from qr import qr_image
 
 
@@ -30,6 +33,7 @@ ASSETS = {
     "/": ("index.html", "text/html"),
     "/style.css": ("style.css", "text/css"),
     "/controller.js": ("controller.js", "text/javascript"),
+    "/bluetooth.js": ("bluetooth.js", "text/javascript"),
 }
 PAIRING_ASSETS = {
     "/": ("pairing.html", "text/html"),
@@ -37,7 +41,6 @@ PAIRING_ASSETS = {
     "/pairing.js": ("pairing.js", "text/javascript"),
 }
 PAIRING_TTL = 300
-MAX_POINTER_DELTA = 240
 
 
 class Pairing:
@@ -62,7 +65,7 @@ class Pairing:
         digest = hashlib.sha256(token.encode()).hexdigest()
         return bool(self.digest) and secrets.compare_digest(self.digest, digest)
 
-    def accept(self, credential, *, scanned=False):
+    def accept(self, credential, *, scanned=False, identity=None):
         with self.lock:
             expected = self.ticket if scanned else self.code
             if not expected or monotonic() >= self.expires or (not scanned and self.attempts <= 0):
@@ -71,7 +74,7 @@ class Pairing:
                 if not scanned:
                     self.attempts -= 1
                 raise ControlError(403, "Incorrect pairing link or code.")
-            token = secrets.token_urlsafe(32)
+            token = identity if identity is not None else secrets.token_urlsafe(32)
             digest = hashlib.sha256(token.encode()).hexdigest()
             with NamedTemporaryFile(mode="w", dir=self.file.parent, delete_on_close=False) as temporary:
                 temporary.write(digest + "\n")
@@ -144,8 +147,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/session":
             with self.server.pairing.lock:
                 return self.json(200, {"paired": self.server.pairing.valid(self.token())})
-        if self.path in ASSETS:
-            file, content_type = ASSETS[self.path]
+        asset = self.path.partition("?")[0]
+        if asset in ASSETS:
+            file, content_type = ASSETS[asset]
             return self.reply(200, (WEB / file).read_bytes(), content_type)
         return self.json(404, {"error": "Page not found."})
 
@@ -236,7 +240,7 @@ class PairingHandler(Handler):
             ticket = pairing.ticket if seconds else None
             code = pairing.code if ticket and pairing.attempts else None
         try:
-            qr = qr_image(self.server.phone_origin + "/#pair=" + ticket) if ticket else None
+            qr = qr_image(self.server.phone_origin + "/#pair=" + ticket) if ticket and self.server.phone_origin else None
         except OSError as error:
             print(f"QR generation failed: {error}", file=sys.stderr)
             return self.json(503, {"error": "Could not generate the QR code. Check that qrencode-libs is installed."})
@@ -246,6 +250,7 @@ class PairingHandler(Handler):
             "code": code,
             "seconds": seconds,
             "input": bool(self.server.desktop.session),
+            "bluetooth": self.server.phone_origin is None,
         })
 
     def do_POST(self):
@@ -291,8 +296,11 @@ def wifi_address():
 
 
 def main():
+    parser = ArgumentParser(description="Run GNOME Phone Remote on Wi-Fi or direct Bluetooth.")
+    parser.add_argument("--bluetooth", action="store_true", help="advertise a Bluetooth remote for Chrome on Android")
+    args = parser.parse_args()
     os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
-    address = wifi_address()
+    address = None if args.bluetooth else wifi_address()
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "remote-control"
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (state / "instance.lock").open("a") as instance:
@@ -300,8 +308,9 @@ def main():
             fcntl.flock(instance, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise RuntimeError("Remote Control is already running.") from error
-        pairing = Pairing(state / "pairing.sha256")
+        pairing = Pairing(state / ("bluetooth-pairing.sha256" if args.bluetooth else "pairing.sha256"))
         desktop = Desktop()
+        bluetooth = BluetoothRemote(pairing, desktop) if args.bluetooth else None
         loop = GLib.MainLoop()
 
         def enable_input():
@@ -332,14 +341,18 @@ def main():
                     print("Commands: pair, revoke, keyboard. Press Ctrl+C to stop.", flush=True)
 
         with (
-            Server(str(address.ip), PORT, address.network, pairing, desktop) as server,
-            PairingServer(pairing, desktop, server.origin, enable_input) as setup,
+            (Server(str(address.ip), PORT, address.network, pairing, desktop) if address else nullcontext()) as server,
+            PairingServer(pairing, desktop, server.origin if server else None, enable_input) as setup,
         ):
             try:
+                if bluetooth:
+                    bluetooth.start()
+                    print("Bluetooth device GNOME RC is ready to connect.", flush=True)
                 pairing.open()
                 print(f"Open the pairing page on this computer: {setup.link}", flush=True)
                 print("Commands: pair, revoke, keyboard. Press Ctrl+C to stop.", flush=True)
-                for listener in (server, setup):
+                listeners = (server, setup) if server else (setup,)
+                for listener in listeners:
                     Thread(target=listener.serve_forever, daemon=True).start()
                 Thread(target=webbrowser.open, args=(setup.link,), daemon=True).start()
                 Thread(target=terminal, daemon=True).start()
@@ -347,9 +360,11 @@ def main():
                 try:
                     loop.run()
                 finally:
-                    setup.shutdown()
-                    server.shutdown()
+                    for listener in listeners:
+                        listener.shutdown()
             finally:
+                if bluetooth:
+                    bluetooth.close()
                 desktop.close()
 
 

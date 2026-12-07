@@ -6,6 +6,14 @@ const form = document.querySelector("#pairing");
 const code = document.querySelector("#code");
 const connection = document.querySelector("#connection");
 const message = document.querySelector("#message");
+const bluetoothPanel = document.querySelector("#bluetooth-panel");
+const bluetooth = new URLSearchParams(location.search).get("mode") === "bluetooth"
+  ? new BluetoothTransport(() => {
+    stopInteractions();
+    showPairing(false);
+    message.textContent = "Reconnect to the computer over Bluetooth.";
+  })
+  : null;
 let busy = false;
 let hold = null;
 let suppressClick = null;
@@ -21,12 +29,16 @@ function showStatus(text, state = "idle") {
 }
 
 function showPairing(paired) {
-  form.hidden = paired;
+  const needsBluetooth = bluetooth && !bluetooth.connected;
+  bluetoothPanel.hidden = !needsBluetooth;
+  form.hidden = paired || Boolean(needsBluetooth);
   controls.hidden = !paired;
-  showStatus(paired ? "Connected" : "Pairing required", paired ? "ready" : "idle");
+  showStatus(paired ? "Connected" : needsBluetooth ? "Bluetooth disconnected" : "Pairing required",
+    paired ? "ready" : "idle");
 }
 
 async function request(path, payload) {
+  if (bluetooth) return bluetooth.request(path, payload);
   const options = { signal: AbortSignal.timeout(4000) };
   if (payload) {
     options.method = "POST";
@@ -242,7 +254,30 @@ document.addEventListener("visibilitychange", () => {
   else if (!busy && form.hidden) refresh();
 });
 const ticket = new URLSearchParams(location.hash.slice(1)).get("pair");
-if (ticket) {
+if (bluetooth) {
+  const button = document.querySelector("#connect-bluetooth");
+  document.querySelector("#code-help").textContent = "Enter the pairing code shown on the computer.";
+  showPairing(false);
+  if (!navigator.bluetooth) {
+    button.disabled = true;
+    message.textContent = "Open this page over HTTPS in Chrome on Android to use Bluetooth.";
+  }
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    showStatus("Connecting…");
+    message.textContent = "";
+    try {
+      showPairing(await bluetooth.connect());
+    } catch (error) {
+      showPairing(false);
+      if (error.name !== "NotFoundError") {
+        message.textContent = "Check that the Bluetooth controller is running and approve pairing on both devices.";
+      }
+    } finally {
+      button.disabled = false;
+    }
+  });
+} else if (ticket) {
   history.replaceState(null, "", location.pathname + location.search);
   pair({ ticket });
 } else {
